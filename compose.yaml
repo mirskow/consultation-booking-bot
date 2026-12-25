@@ -1,0 +1,53 @@
+# Apply migrations explicitly with:
+#   docker compose run --rm api alembic upgrade head
+
+services:
+  db:
+    image: postgres:16-alpine
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    image: consultation-booking-bot:local
+    command:
+      - uvicorn
+      - app.api.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-consultation_bot}:${POSTGRES_PASSWORD:-change_me}@db:5432/${POSTGRES_DB:-consultation_bot}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  bot:
+    build: .
+    image: consultation-booking-bot:local
+    command: ["python", "-m", "app.bot.main"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-consultation_bot}:${POSTGRES_PASSWORD:-change_me}@db:5432/${POSTGRES_DB:-consultation_bot}
+    env_file:
+      - path: .env
+        required: false
+
+volumes:
+  postgres_data:
